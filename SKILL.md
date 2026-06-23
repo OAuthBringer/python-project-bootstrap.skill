@@ -42,8 +42,9 @@ Once the script completes:
 
 1. `cd <project-name>`
 2. Run `mise trust` to trust the mise config
-3. Run `mise run test` to verify the setup is working
-4. The project is ready — no further configuration needed
+3. Run `mise generate github-action --write --task=check` to create the CI workflow
+4. Run `mise run test` to verify the setup is working
+5. The project is ready — no further configuration needed
 
 ## Important Rules
 

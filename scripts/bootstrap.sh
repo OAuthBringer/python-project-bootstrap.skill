@@ -25,7 +25,7 @@ fi
 echo "→ Bootstrapping $PROJECT_NAME"
 
 # ─── Directory Structure ─────────────────────────────────────────────────────
-mkdir -p "$PROJECT_NAME"/{src/"$PACKAGE_NAME",tests,scripts,.github/workflows}
+mkdir -p "$PROJECT_NAME"/{src/"$PACKAGE_NAME",tests,scripts}
 cd "$PROJECT_NAME"
 
 # ─── uv init ─────────────────────────────────────────────────────────────────
@@ -125,6 +125,7 @@ EOF
 cat > mise.toml << EOF
 [tools]
 python = "3.14"
+uv = "latest"
 
 [env]
 UV_PROJECT_ENVIRONMENT = ".venv"
@@ -216,8 +217,8 @@ Thumbs.db
 EOF
 
 # ─── AGENTS.md ───────────────────────────────────────────────────────────────
-cat > AGENTS.md << EOF
-# $PROJECT_NAME — Agent Context
+cat > AGENTS.md << 'AGENTS_EOF'
+# __PROJECT_NAME__ — Agent Context
 
 ## Stack
 - Python 3.14
@@ -242,7 +243,7 @@ Always use mise tasks — never run tools directly.
 
 ## Project Layout
 \`\`\`
-src/$PACKAGE_NAME/     # All application code lives here
+src/__PACKAGE_NAME__/     # All application code lives here
 tests/                 # Mirror src structure
 \`\`\`
 
@@ -258,11 +259,85 @@ uv add --dev <package>     # dev dependency
 - Use logging not print()
 - Conventional commits: feat:, fix:, chore:, refactor:, test:, docs:
 - Never commit secrets or credentials
-EOF
+
+## CI/CD
+Generate the GitHub Actions workflow with mise:
+
+\`\`\`bash
+mise generate github-action --write --task=check
+\`\`\`
+
+This creates `.github/workflows/ci.yml` that runs `mise run check` (lint + typecheck + test) on push and PR.
+
+## Design Principles
+
+### Separation of Concerns
+Every module and class should have a single, well-defined responsibility.
+
+**Example — HTTP client + service:**
+```python
+# src/myproject/client.py
+# Single responsibility: HTTP communication with an external API
+class APIClient:
+    def __init__(self, base_url: str, api_key: str) -> None: ...
+    def get_user(self, user_id: str) -> dict: ...
+    def create_order(self, payload: dict) -> dict: ...
+
+# src/myproject/service.py
+# Single responsibility: business logic, composition of clients
+class OrderService:
+    def __init__(self, client: APIClient) -> None: ...
+    def place_order(self, user_id: str, items: list[dict]) -> dict: ...
+```
+
+This pattern yields:
+- **Reusability** — the client is reusable across services
+- **Unit testability** — inject a mock `APIClient` to test `OrderService` in isolation
+- **Modularity** — swap implementations (e.g., retry client, mock client) without touching business logic
+
+### DRY (Don't Repeat Yourself)
+When you find yourself copying logic across two or more places, extract it:
+- Shared logic → a standalone function or utility module
+- Shared configuration → a single source of truth (env vars, config class)
+- Shared error handling → a centralized exception hierarchy
+
+### Cyclomatic Complexity
+- Keep functions focused: if a function does more than one thing, split it
+- Prefer early returns and guard clauses over deep nesting
+- Aim for functions under 30 lines and classes under 200 lines as a rough guideline
+- If you need a comment to explain what a function does, the function is probably too large
+
+### Module Organization
+```
+src/myproject/
+├── __init__.py          # Public API surface
+├── client.py            # External service clients (HTTP, gRPC, etc.)
+├── service.py           # Business logic, composes clients
+├── models.py            # Data classes / Pydantic models
+├── exceptions.py        # Custom exception hierarchy
+├── config.py            # Configuration loading (env vars, defaults)
+└── main.py              # Entry point — thin, wires things together
+```
+
+### Testing Strategy
+- Test business logic (services) with mocked dependencies
+- Test clients (HTTP, DB) with integration tests or moto/boto3 mocks for AWS
+- Never test private implementation details — test observable behavior
+AGENTS_EOF
+sed -i '' "s/__PROJECT_NAME__/$PROJECT_NAME/g; s/__PACKAGE_NAME__/$PACKAGE_NAME/g" AGENTS.md
 
 # ─── CONTRIBUTING.md ─────────────────────────────────────────────────────────
-cat > CONTRIBUTING.md << EOF
-# Contributing to $PROJECT_NAME
+cat > CONTRIBUTING.md << 'CONTRIB_EOF'
+# Contributing to __PROJECT_NAME__
+
+## CI/CD
+Generate the GitHub Actions workflow with mise:
+
+\`\`\`bash
+mise generate github-action --write --task=check
+\`\`\`
+
+This creates `.github/workflows/ci.yml` that runs `mise run check` (lint + typecheck + test) on push and PR.
 
 ## Setup
 
@@ -270,7 +345,7 @@ Prerequisites: [mise](https://mise.jdx.dev/) and [uv](https://docs.astral.sh/uv/
 
 \`\`\`bash
 git clone <repo>
-cd $PROJECT_NAME
+cd __PROJECT_NAME__
 mise trust
 uv sync
 \`\`\`
@@ -297,6 +372,19 @@ mise run check      # full CI suite (lint + typecheck + test)
 
 **Why src layout?** Prevents accidental imports of local source over installed package. Forces proper install.
 
+## Design Principles
+
+This project follows two core principles:
+
+### Separation of Concerns
+Modules and classes own a single responsibility. An HTTP client that talks to an external API lives in its own module (`client.py`). Services that consume that client live in separate modules (`service.py`). This makes code reusable, testable, and easy to reason about.
+
+### DRY
+Copy-pasted logic gets extracted into shared functions or utilities. Configuration lives in one place. Error handling is centralized. If you see the same pattern twice, make it a function.
+
+### Low Cyclomatic Complexity
+Functions are small and focused. Early returns and guard clauses replace deep nesting. As a rough guideline: functions under 30 lines, classes under 200 lines. If a function needs a comment to explain what it does, it's probably too large.
+
 ## Commit Style
 
 Conventional commits required:
@@ -313,44 +401,10 @@ Conventional commits required:
 - \`main\` — always deployable
 - Feature branches: \`feat/<name>\`
 - Fix branches: \`fix/<name>\`
-EOF
+CONTRIB_EOF
+sed -i '' "s/__PROJECT_NAME__/$PROJECT_NAME/g" CONTRIBUTING.md
 
-# ─── GitHub Actions CI ───────────────────────────────────────────────────────
-cat > .github/workflows/ci.yml << 'EOF'
-name: CI
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install mise
-        uses: jdx/mise-action@v2
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
-        with:
-          enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Lint
-        run: mise run lint
-
-      - name: Type check
-        run: mise run typecheck
-
-      - name: Test
-        run: mise run test
-EOF
 
 # ─── Install deps ────────────────────────────────────────────────────────────
 echo "→ Installing dependencies"
@@ -362,4 +416,4 @@ echo ""
 echo "Next steps:"
 echo "  cd $PROJECT_NAME"
 echo "  mise trust"
-echo "  mise run test"
+echo "  mise generate github-action --write --task=check"
