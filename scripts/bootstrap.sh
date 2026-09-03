@@ -31,8 +31,8 @@ cd "$PROJECT_NAME"
 # ─── uv init ─────────────────────────────────────────────────────────────────
 uv init --name "$PROJECT_NAME" --python 3.14 --no-readme --vcs git .
 
-# Remove the default hello.py uv creates
-rm -f hello.py
+# Remove the default files uv creates (hello.py + main.py)
+rm -f hello.py main.py
 
 # ─── src layout ──────────────────────────────────────────────────────────────
 cat > "src/$PACKAGE_NAME/__init__.py" << EOF
@@ -56,6 +56,15 @@ def main() -> None:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     main()
+EOF
+
+# ─── pytest.ini ──────────────────────────────────────────────────────────────
+# pytest.ini is needed so ptw (pytest-watch) picks up an INI config instead
+# of pyproject.toml. ptw uses configparser which can't parse TOML.
+cat > pytest.ini << 'EOF'
+[pytest]
+testpaths = tests
+addopts = --cov=src --cov-report=term-missing -v
 EOF
 
 # ─── Tests ───────────────────────────────────────────────────────────────────
@@ -96,6 +105,7 @@ packages = ["src/$PACKAGE_NAME"]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
+    "pytest-watch>=4.2",
     "mypy>=1.10",
     "ruff>=0.4",
 ]
@@ -133,6 +143,10 @@ UV_PROJECT_ENVIRONMENT = ".venv"
 [tasks.test]
 description = "Run tests with coverage"
 run = "uv run pytest"
+
+[tasks.watch]
+description = "Watch tests with ptw"
+run = "uv run ptw"
 
 [tasks.lint]
 description = "Lint and format check"
@@ -231,20 +245,22 @@ cat > AGENTS.md << 'AGENTS_EOF'
 ## Task Commands
 Always use mise tasks — never run tools directly.
 
-| Task              | Command            | Description              |
-|-------------------|--------------------|--------------------------|
-| Run tests         | \`mise run test\`    | pytest with coverage     |
-| Lint              | \`mise run lint\`    | ruff check + format check|
-| Auto-format       | \`mise run fmt\`     | ruff format              |
-| Type check        | \`mise run typecheck\`| mypy strict             |
-| Run app           | \`mise run dev\`     | run main entry point     |
-| Full CI check     | \`mise run check\`   | lint + typecheck + test  |
-| Clean             | \`mise run clean\`   | remove all artifacts     |
+| Task              | Command            | Description                      |
+|-------------------|--------------------|----------------------------------|
+| Run tests         | \`mise run test\`    | pytest with coverage             |
+| Watch tests       | \`mise run watch\`   | ptw — auto-retest on file change |
+| Lint              | \`mise run lint\`    | ruff check + format check        |
+| Auto-format       | \`mise run fmt\`     | ruff format                      |
+| Type check        | \`mise run typecheck\`| mypy strict                     |
+| Run app           | \`mise run dev\`     | run main entry point             |
+| Full CI check     | \`mise run check\`   | lint + typecheck + test          |
+| Clean             | \`mise run clean\`   | remove all artifacts             |
 
 ## Project Layout
 \`\`\`
 src/__PACKAGE_NAME__/     # All application code lives here
 tests/                 # Mirror src structure
+pytest.ini             # pytest config (required for ptw compatibility)
 \`\`\`
 
 ## Adding Dependencies
@@ -356,6 +372,7 @@ All tasks run through mise:
 
 \`\`\`bash
 mise run test       # run tests
+mise run watch      # auto-retest on file change (ptw)
 mise run lint       # check linting
 mise run fmt        # auto-format
 mise run typecheck  # type check

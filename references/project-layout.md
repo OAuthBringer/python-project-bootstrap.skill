@@ -18,6 +18,7 @@ After running bootstrap.sh, the project looks like this:
 ├── .gitignore
 ├── AGENTS.md                   # Agent context — read this first
 ├── CONTRIBUTING.md             # Human contributor guide
+├── pytest.ini                  # pytest config (INI format for ptw compatibility)
 ├── mise.toml                   # Python version + task definitions
 └── pyproject.toml              # Project metadata, deps, tool config
 ```
